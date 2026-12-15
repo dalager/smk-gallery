@@ -3,6 +3,7 @@ import { buildGallery, buildPlinth } from './room.js';
 import { createSculpture } from './sculpture.js';
 import { BODY_RADIUS, createWalker } from './walk.js';
 import { createLabel } from './label.js';
+import { requestedGuests } from './lib/guest-brain.js';
 import { computeLayout, roomAt, walkableAreas } from './lib/layout.js';
 import { composeStill } from './plaque-canvas.js';
 import { saveBlob } from './recorder.js';
@@ -56,6 +57,14 @@ function applyStartPose(layout) {
   camera.rotation.set(0, THREE.MathUtils.degToRad(yaw), 0, 'YXZ');
 }
 
+/** Guests are opt-in (`?guests`), so their code and models are only fetched when asked for. */
+async function inviteGuests(layout, plinths) {
+  const count = requestedGuests(location.search);
+  if (!count) return null;
+  const { createGuests } = await import('./guests.js');
+  return createGuests(scene, layout, { baseUrl: BASE, count, plinths });
+}
+
 function createStats(element) {
   let frames = 0;
   let since = performance.now();
@@ -85,6 +94,7 @@ async function start() {
   applyStartPose(layout);
   const label = createLabel($('label'), layout.placements);
   const tickStats = createStats($('stats'));
+  let guests = null;
 
   const intro = $('intro');
   const enter = $('enter');
@@ -124,12 +134,16 @@ async function start() {
     renderer.render(scene, camera);
   }
 
+  /** Moves everyone who is not the visitor. Kept out of drawScene, which may run twice for one moment. */
+  const moveGuests = (dt) => guests?.update(dt, camera, director.playing);
+
   const director = createTourDirector({
     camera,
     renderer,
     layout,
     pieces,
     drawScene,
+    crowd: { move: moveGuests, settled: () => guests?.settled() },
     exposure: EXPOSURE,
   });
   const clock = new THREE.Clock();
@@ -140,6 +154,7 @@ async function start() {
     } else {
       walker.update(dt);
     }
+    moveGuests(dt);
     drawScene();
     tickStats();
   }
@@ -238,12 +253,23 @@ async function start() {
   renderer.setAnimationLoop(loop);
 
   status.textContent = `Loading ${pieces.length} sculptures…`;
+  const arriving = inviteGuests(layout, [...obstacles]).catch((err) => {
+    console.error(err); // the gallery works just as well without them
+    return { error: err };
+  });
   const results = await Promise.allSettled(pieces.map((p) => p.sculpture.ready));
+  const arrived = await arriving;
+  if (arrived && !arrived.error) {
+    guests = arrived;
+    obstacles.push(...guests.boxes); // the walker tests against this same list every frame
+  }
   const failed = results.filter((r) => r.status === 'rejected');
   failed.forEach((r) => console.error(r.reason));
   status.textContent = failed.length
     ? `${pieces.length - failed.length} of ${pieces.length} sculptures loaded`
     : `${pieces.length} sculptures in ${layout.rooms.length} rooms`;
+  if (guests) status.textContent += ` · ${guests.count} guests`;
+  if (arrived?.error) status.textContent += ` · no guests: ${arrived.error.message}`;
   for (const button of [enter, playButton, recordButton]) button.disabled = false;
 
   if (settings.autoRecord) recordTour();

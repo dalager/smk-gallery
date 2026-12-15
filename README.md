@@ -31,6 +31,7 @@ is complete.
 |---|---|
 | `npm run assets` | Build every sculpture listed in `config/sculptures.json` |
 | `npm run assets -- KAS83 KAS37` | Rebuild only those, keeping the rest |
+| `npm run guests` | Fetch the optional [gallery guests](#gallery-guests) (about 150 MB of downloads) |
 | `npm run dev` | Development server |
 | `npm run build` / `npm run preview` | Production build into `dist/` and a server for it |
 | `npm test` | Unit tests (Node's built-in test runner) |
@@ -76,6 +77,34 @@ https://github.com/user-attachments/assets/2d4ae992-aa70-4ffc-b6ed-e70a9f9a8565
 
 (45 s, 1080p, 8 MB).
 
+### Gallery guests
+
+![Guests in the Roman room: one studies the Capitoline wolf, another strolls towards the next room, with more visitors beyond the doorway](img/visitors.jpg)
+
+The gallery is empty by default. Fetch the guests once, then invite them by
+adding `?guests` to the address:
+
+```bash
+npm run guests
+npm run dev      # then open http://localhost:5173/?guests
+```
+
+Up to fourteen people stroll from sculpture to sculpture, stop to look, and
+wander on, now and then into the next room. They keep out of each other's way and
+yours, and you cannot walk through them. They are there on drone tours and in
+recorded videos too, where they make way for the camera.
+
+`?guests=5` invites only five, and the option combines with the others, as in
+`?guests&tour&route=quick`. Without it, none of the guest code or models are
+downloaded.
+
+The guests are [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)
+avatars in the glTF conversion by
+[rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). Who comes is
+listed in `config/guests.json`: pick from the
+[115 avatars](https://github.com/ch-bas/rocketbox-threejs#the-avatars) and run
+`npm run guests` again.
+
 ### Address options
 
 | Address | Effect |
@@ -87,6 +116,7 @@ https://github.com/user-attachments/assets/2d4ae992-aa70-4ffc-b6ed-e70a9f9a8565
 | `&fps=60` | Frame rate (default 30) |
 | `&duration=60` | Stretch or squeeze the tour to this many seconds |
 | `?cam=x,z,yaw` | Start standing at a given spot, facing a given direction in degrees |
+| `?guests` | Invite the [gallery guests](#gallery-guests); `?guests=5` for only five |
 
 ## The asset pipeline
 
@@ -153,10 +183,11 @@ Things to know before you do:
 
 - **Size.** `dist/` is about 89 MB in 95 files, nearly all of it the models. The
   largest single file is 4.8 MB, which is within the per-file limits of the
-  usual static hosts.
+  usual static hosts. If you have fetched the gallery guests, they add 26 MB.
 - **Bandwidth.** A visitor downloads about 5 MB to start, and more only for the
   sculptures they walk up to. Watching or recording a full tour pulls in most of
-  the 89 MB.
+  the 89 MB. With `?guests`, add about 10 MB to start and up to 16 MB more as the
+  visitor meets people up close.
 - **HTTPS for recording.** Browsers only allow video encoding on secure pages, so
   "Record tour video" needs `https://` (or `localhost`). Walking and watching
   tours work over plain `http://` too, which is why recording fails when you open
@@ -174,6 +205,7 @@ Things to know before you do:
 | [Vite](https://vite.dev/) | Development server and production build |
 | [glTF Transform](https://gltf-transform.dev/) | Welding, simplifying and writing GLB in the pipeline |
 | [meshoptimizer](https://meshoptimizer.org/) | Simplification and mesh compression; its decoder runs in the browser |
+| [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs) | Loading and animating the gallery guests, loaded only with `?guests` |
 | [Mediabunny](https://mediabunny.dev/) | Encoding and writing the MP4, loaded only when recording |
 | Canvas 2D | Floor, wall, sky and lettering textures, and plaques on video frames |
 | Node.js test runner | Unit tests, no test framework |
@@ -184,19 +216,22 @@ Plain JavaScript modules throughout; no UI framework.
 
 ```
 config/sculptures.json   rooms, sculptures and detail levels
-scripts/                 the asset pipeline and its resumable downloader
+config/guests.json       which avatars come as gallery guests
+scripts/                 the asset pipeline, the guest fetcher and a resumable downloader
 src/lib/                 pure logic, no DOM or three.js: STL parsing, mesh maths,
-                         floor plan, collision, noise, floor wear, tour paths
+                         floor plan, collision, noise, floor wear, tour paths,
+                         where guests go
 src/                     the viewer: rooms, skylights, textures, signage,
-                         sculptures, walking, plaques, tours, recording
+                         sculptures, walking, plaques, tours, recording, guests
 tests/                   unit tests for everything in src/lib
-public/                  generated models and gallery.json (not checked in)
+public/                  generated models, gallery.json and guests (not checked in)
 ```
 
 The split matters: everything in `src/lib` runs under Node, so the floor plan,
-collision and camera paths are tested without a browser. The tests check, among
-other things, that a visitor can walk the whole enfilade and that neither tour
-ever flies through a wall, door frame or plinth.
+collision, camera paths and the guests' movements are tested without a browser.
+The tests check, among other things, that a visitor can walk the whole enfilade,
+that neither tour ever flies through a wall, door frame or plinth, and that guests
+neither bump into each other nor get stuck.
 
 ## Limitations
 
@@ -205,6 +240,8 @@ ever flies through a wall, door frame or plinth.
 - Wall lettering uses the system's Helvetica: the real thing on macOS, Nimbus Sans
   on Linux, Arial on Windows.
 - Recorded videos have no sound.
+- Gallery guests look straight ahead, not up at a tall piece, and turn on the spot
+  without moving their feet.
 
 ## Data and rights
 
@@ -213,8 +250,13 @@ each object's rights statement, and all thirty pieces in the default selection a
 marked public domain by SMK. Plaques link back to each object's page on
 [open.smk.dk](https://open.smk.dk/).
 
+The optional gallery guests are Microsoft Rocketbox avatars, copyright (c) 2020
+Microsoft, under the MIT licence. `npm run guests` puts that licence and the
+credits next to the models, so they are part of any site you build with them.
+
 ## Licence
 
 The code is released under the [MIT licence](LICENSE). The sculptures, scans and
 catalogue data are not part of that licence; they come from SMK Open under the
-rights SMK states for each object.
+rights SMK states for each object. The guest avatars have their own MIT licence,
+from Microsoft.

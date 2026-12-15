@@ -16,9 +16,11 @@ const TOUR_DETAIL_SCALE = 2.5;
  * @param {object} deps.layout
  * @param {Array<{ sculpture: object }>} deps.pieces
  * @param {() => void} deps.drawScene updates scene state for the current camera and renders
+ * @param {{ move: (dt: number) => void, settled: () => Promise<unknown> }} deps.crowd the gallery's
+ *   guests, who move by themselves in real time but have to be walked through a recording
  * @param {number} deps.exposure normal tone-mapping exposure, scaled down during fades
  */
-export function createTourDirector({ camera, renderer, layout, pieces, drawScene, exposure }) {
+export function createTourDirector({ camera, renderer, layout, pieces, drawScene, crowd, exposure }) {
   const target = new THREE.Vector3();
   let saved = null;
   let path = null;
@@ -93,6 +95,7 @@ export function createTourDirector({ camera, renderer, layout, pieces, drawScene
       camera.updateProjectionMatrix();
       try {
         const compositor = createFrameCompositor(renderer.domElement, fps);
+        let drawnAt = 0;
         const result = await recordVideo({
           canvas: compositor.canvas,
           duration: path.duration,
@@ -101,10 +104,13 @@ export function createTourDirector({ camera, renderer, layout, pieces, drawScene
           isCancelled,
           drawFrame: async (time) => {
             const fade = apply(time);
+            crowd.move(time - drawnAt);
+            drawnAt = time;
             // First pass asks for whatever detail this viewpoint needs; once it
             // has arrived, the second pass draws the frame with it in place.
             drawScene();
-            await Promise.all(pieces.map(({ sculpture }) => sculpture.settled()));
+            await Promise.all([...pieces.map(({ sculpture }) => sculpture.settled()), crowd.settled()]);
+            crowd.move(0);
             drawScene();
             compositor.compose(focus, fade);
           },
